@@ -23,17 +23,21 @@ add_test_framework()
 
 apk add curl git
 
-# Install the newest bats release. GitHub redirects releases/latest to the
-# newest release's tag, which is resolved here at build time so a rebuild
-# picks up the next release by itself.
-readonly BATS_LATEST_URL=$(curl --silent --fail --output /dev/null --write-out '%{redirect_url}' \
-  https://github.com/bats-core/bats-core/releases/latest)
-readonly BATS_TAG="${BATS_LATEST_URL##*/}"
+# Install the newest bats release, resolved here at build time so a rebuild
+# picks up the next release by itself. The newest is the highest vX.Y.Z tag,
+# not GitHub's releases/latest, which names whichever release was published
+# last, so a patch to an older line would win. git reads the tags without
+# the API, which rate limits by IP. busybox sed and sort, which are the ones
+# here, have no long options.
+readonly BATS_TAG=$(git ls-remote --tags --refs https://github.com/bats-core/bats-core.git \
+  | sed -n 's|.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+  | sort -V \
+  | tail -n 1)
 
-# An empty tag means the redirect could not be read or has changed shape,
+# An empty tag means the tags could not be read or have changed shape,
 # not that bats stopped releasing, so stop rather than install nothing.
 if [ -z "${BATS_TAG}" ]; then
-  echo 'Found no bats release tag at github.com/bats-core/bats-core' >&2
+  echo 'Found no bats vX.Y.Z tag at github.com/bats-core/bats-core' >&2
   exit 1
 fi
 
